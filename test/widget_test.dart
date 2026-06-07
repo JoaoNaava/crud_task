@@ -29,6 +29,18 @@ void main() {
     expect(find.textContaining('Criar CRUD de tarefas'), findsOneWidget);
     expect(find.textContaining('Pendente'), findsOneWidget);
 
+    await tester.tap(find.byIcon(Icons.manage_search));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '1');
+    await tester.tap(find.text('Buscar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tarefa #1'), findsOneWidget);
+    expect(find.text('Estudar Flutter'), findsWidgets);
+
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byIcon(Icons.edit));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'Revisar Flutter');

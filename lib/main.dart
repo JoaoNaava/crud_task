@@ -109,6 +109,7 @@ class Task {
 
 abstract class TaskRepository {
   Future<List<Task>> findAll({String query = ''});
+  Future<Task?> findById(int id);
   Future<Task> create(Task task);
   Future<void> update(Task task);
   Future<void> delete(int id);
@@ -168,6 +169,23 @@ class SqfliteTaskRepository implements TaskRepository {
   Future<void> delete(int id) async {
     final db = await _db;
     await db.delete(_tableName, where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<Task?> findById(int id) async {
+    final db = await _db;
+    final rows = await db.query(
+      _tableName,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    if (rows.isEmpty) {
+      return null;
+    }
+
+    return Task.fromMap(rows.first);
   }
 
   @override
@@ -247,6 +265,17 @@ class InMemoryTaskRepository implements TaskRepository {
   @override
   Future<void> delete(int id) async {
     _tasks.removeWhere((task) => task.id == id);
+  }
+
+  @override
+  Future<Task?> findById(int id) async {
+    for (final task in _tasks) {
+      if (task.id == id) {
+        return task;
+      }
+    }
+
+    return null;
   }
 
   @override
@@ -368,12 +397,109 @@ class _TaskListPageState extends State<TaskListPage> {
     );
   }
 
+  Future<void> _openFindByIdDialog() async {
+    var searchedIdText = '';
+
+    final task = await showDialog<Task?>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Listar por ID'),
+          content: TextField(
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            onChanged: (value) => searchedIdText = value.trim(),
+            decoration: const InputDecoration(
+              labelText: 'ID da tarefa',
+              prefixIcon: Icon(Icons.tag),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final id = int.tryParse(searchedIdText);
+                if (id == null) {
+                  Navigator.of(context).pop();
+                  return;
+                }
+
+                final result = await widget.repository.findById(id);
+                if (context.mounted) {
+                  Navigator.of(context).pop(result);
+                }
+              },
+              child: const Text('Buscar'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (task == null) {
+      if (searchedIdText.isEmpty) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nenhuma tarefa encontrada para esse ID.'),
+        ),
+      );
+      return;
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Tarefa #${task.id}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(task.title, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Text(task.description),
+            const SizedBox(height: 8),
+            Text('Prioridade: ${task.priority.label}'),
+            Text('Status: ${task.isCompleted ? 'Concluida' : 'Pendente'}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Fechar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              _openForm(task: task);
+            },
+            child: const Text('Editar'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tarefas'),
         actions: [
+          IconButton(
+            onPressed: _openFindByIdDialog,
+            tooltip: 'Listar por ID',
+            icon: const Icon(Icons.manage_search),
+          ),
           IconButton(
             onPressed: _loadTasks,
             tooltip: 'Atualizar',
